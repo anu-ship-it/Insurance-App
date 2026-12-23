@@ -1,0 +1,6 @@
+{
+  "name": "PolicyDesk",
+  "description": "Family insurance renewal planner demo with mailbox review, split motor cover tracking, rule-based missing-cover checks, and quote comparison.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,386 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Reusable Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\.\\-@]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isOptNum(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isOptList(data, key, maxLen) {
+      return !(key in data) || (data[key] is list && data[key].size() <= maxLen);
+    }
+
+    function isOptMap(data, key, maxLen) {
+      return !(key in data) || (data[key] is map && data[key].size() <= maxLen);
+    }
+
+    // ---- Entity Validation Helpers (strict hasAll + hasOnly whitelists) ----
+    function isValidWorkspace(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'language', 'largeText', 'lockScreenPrivacy',
+          'includeEstimatesInTotal', 'healthCoverTarget', 'lifeCoverTarget',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'email', 'displayName', 'role', 'language', 'largeText',
+          'lockScreenPrivacy', 'includeEstimatesInTotal', 'healthCoverTarget',
+          'lifeCoverTarget', 'ruleResolutions', 'demoSeeded', 'demoSeededAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && isOptStr(data, 'email', 254)
+        && isOptStr(data, 'displayName', 120)
+        && (!('role' in data) || data.role in ['owner', 'family', 'helper'])
+        && data.language in ['en', 'hi']
+        && data.largeText is bool
+        && data.lockScreenPrivacy is bool
+        && data.includeEstimatesInTotal is bool
+        && data.healthCoverTarget is number && data.healthCoverTarget >= 0 && data.healthCoverTarget <= 1000000000
+        && data.lifeCoverTarget is number && data.lifeCoverTarget >= 0 && data.lifeCoverTarget <= 1000000000
+        && isOptMap(data, 'ruleResolutions', 100)
+        && isOptBool(data, 'demoSeeded')
+        && isOptStr(data, 'demoSeededAt', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMailbox(data, userId, docId) {
+      return !('accessToken' in data)
+        && !('refreshToken' in data)
+        && data.keys().hasAll(['ownerId', 'id', 'address', 'status', 'emailsScanned', 'insuranceEmailsFound', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'address', 'label', 'status', 'lastScan', 'stoppedSince',
+          'periodStart', 'periodEnd', 'emailsScanned', 'insuranceEmailsFound',
+          'categoryCounts', 'scopes', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && isStr(data.id, 128) && data.id == docId
+        && isStr(data.address, 254)
+        && isOptStr(data, 'label', 120)
+        && data.status in ['connected', 'disconnected', 'scanning']
+        && isOptStr(data, 'lastScan', 80)
+        && isOptStr(data, 'stoppedSince', 120)
+        && isOptStr(data, 'periodStart', 40)
+        && isOptStr(data, 'periodEnd', 40)
+        && data.emailsScanned is number && data.emailsScanned >= 0 && data.emailsScanned <= 1000000
+        && data.insuranceEmailsFound is number && data.insuranceEmailsFound >= 0 && data.insuranceEmailsFound <= 100000
+        && isOptMap(data, 'categoryCounts', 20)
+        && isOptList(data, 'scopes', 10)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPolicy(data, userId, docId) {
+      return data.keys().hasAll(['ownerId', 'id', 'insurer', 'policyNumber', 'type', 'status', 'premium', 'coverAmount', 'dueDate', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'insurer', 'plan', 'policyNumber', 'type', 'subType',
+          'holderName', 'holderId', 'forwardedBy', 'status', 'premium', 'coverAmount',
+          'startDate', 'endDate', 'dueDate', 'isEstimate', 'estimateReason',
+          'gracePeriodDays', 'ncbPercent', 'ncbDeadlineDate', 'waitingPeriodCompletedYears',
+          'nominee', 'emergencyPhone', 'coveredMemberIds', 'coveredVehicleId',
+          'sharedWithMemberIds', 'assignedToHelper', 'sourceMailboxAddresses',
+          'mergedCount', 'coverSections', 'features', 'evidence', 'documents',
+          'emails', 'history', 'reminders', 'calendarEventId', 'calendarEventLink',
+          'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && isStr(data.id, 128) && data.id == docId
+        && isStr(data.insurer, 160)
+        && isOptStr(data, 'plan', 200)
+        && isStr(data.policyNumber, 120)
+        && data.type in ['motor', 'health', 'life', 'accident', 'home']
+        && (!('subType' in data) || data.subType in ['third_party', 'own_damage', 'comprehensive', 'floater', 'senior', 'term', 'pa'])
+        && isOptStr(data, 'holderName', 160)
+        && isOptStr(data, 'holderId', 128)
+        && isOptStr(data, 'forwardedBy', 254)
+        && data.status in ['due_soon', 'active', 'looks_lapsed', 'to_confirm', 'no_renewal_needed', 'cancelled']
+        && data.premium is number && data.premium >= 0 && data.premium <= 100000000
+        && data.coverAmount is number && data.coverAmount >= 0 && data.coverAmount <= 10000000000
+        && isOptStr(data, 'startDate', 32)
+        && isOptStr(data, 'endDate', 32)
+        && isStr(data.dueDate, 32)
+        && isOptBool(data, 'isEstimate')
+        && isOptStr(data, 'estimateReason', 500)
+        && isOptNum(data, 'gracePeriodDays', 0, 365)
+        && isOptNum(data, 'ncbPercent', 0, 100)
+        && isOptStr(data, 'ncbDeadlineDate', 32)
+        && isOptNum(data, 'waitingPeriodCompletedYears', 0, 100)
+        && isOptStr(data, 'nominee', 200)
+        && isOptStr(data, 'emergencyPhone', 60)
+        && isOptList(data, 'coveredMemberIds', 50)
+        && isOptStr(data, 'coveredVehicleId', 128)
+        && isOptList(data, 'sharedWithMemberIds', 50)
+        && isOptBool(data, 'assignedToHelper')
+        && isOptList(data, 'sourceMailboxAddresses', 20)
+        && isOptNum(data, 'mergedCount', 0, 20)
+        && isOptList(data, 'coverSections', 20)
+        && isOptList(data, 'features', 50)
+        && isOptList(data, 'evidence', 50)
+        && isOptList(data, 'documents', 50)
+        && isOptList(data, 'emails', 50)
+        && isOptList(data, 'history', 50)
+        && isOptMap(data, 'reminders', 10)
+        && isOptStr(data, 'calendarEventId', 200)
+        && isOptStr(data, 'calendarEventLink', 500)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReviewItem(data, userId, docId) {
+      return data.keys().hasAll(['ownerId', 'id', 'title', 'insurer', 'status', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'kind', 'title', 'proposedPolicyId', 'proposedAction',
+          'insurer', 'policyNumber', 'holderDetected', 'amount', 'dueDate',
+          'isEstimate', 'estimateReason', 'confidence', 'sourceEmail',
+          'whyFlagged', 'honestRuleNote', 'status', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && isStr(data.id, 128) && data.id == docId
+        && (!('kind' in data) || data.kind in ['marketing_warning', 'payment_link', 'forwarded_parent', 'estimated_date', 'duplicate_merge', 'prompt_injection', 'new_extraction'])
+        && isStr(data.title, 240)
+        && isOptStr(data, 'proposedPolicyId', 128)
+        && isOptStr(data, 'proposedAction', 300)
+        && isStr(data.insurer, 160)
+        && isOptStr(data, 'policyNumber', 120)
+        && isOptStr(data, 'holderDetected', 160)
+        && isOptNum(data, 'amount', 0, 100000000)
+        && isOptStr(data, 'dueDate', 32)
+        && isOptBool(data, 'isEstimate')
+        && isOptStr(data, 'estimateReason', 500)
+        && (!('confidence' in data) || data.confidence in ['high', 'medium', 'low'])
+        && isOptMap(data, 'sourceEmail', 20)
+        && isOptStr(data, 'whyFlagged', 1000)
+        && isOptStr(data, 'honestRuleNote', 1000)
+        && data.status in ['pending', 'confirmed', 'rejected', 'ignored_logged']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data, userId, docId) {
+      return data.keys().hasAll(['ownerId', 'id', 'name', 'relationship', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'name', 'relationship', 'dob', 'role',
+          'email', 'earningAdult', 'homeOwner', 'notes', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && isStr(data.id, 128) && data.id == docId
+        && isStr(data.name, 120)
+        && isStr(data.relationship, 80)
+        && isOptStr(data, 'dob', 32)
+        && (!('role' in data) || data.role in ['owner', 'family', 'helper'])
+        && isOptStr(data, 'email', 254)
+        && isOptBool(data, 'earningAdult')
+        && isOptBool(data, 'homeOwner')
+        && isOptStr(data, 'notes', 500)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVehicle(data, userId, docId) {
+      return data.keys().hasAll(['ownerId', 'id', 'name', 'registration', 'ownerType', 'sold', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'name', 'registration', 'type', 'ownerType',
+          'ownerLabel', 'purchaseYear', 'usedOnPublicRoads', 'sold',
+          'financed', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && isStr(data.id, 128) && data.id == docId
+        && isStr(data.name, 120)
+        && isStr(data.registration, 40)
+        && (!('type' in data) || data.type in ['car', 'two_wheeler'])
+        && data.ownerType in ['individual', 'company']
+        && isOptStr(data, 'ownerLabel', 160)
+        && isOptNum(data, 'purchaseYear', 1900, 2100)
+        && isOptBool(data, 'usedOnPublicRoads')
+        && data.sold is bool
+        && isOptBool(data, 'financed')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuote(data, userId, docId) {
+      return data.keys().hasAll(['ownerId', 'id', 'policyId', 'insurer', 'premium', 'coverAmount', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'policyId', 'insurer', 'plan', 'sourceKind',
+          'addedVia', 'sourceDate', 'sourceLabel', 'validUntil', 'premium',
+          'coverAmount', 'roomRentLimit', 'copay', 'waitingPeriod', 'addOns',
+          'ageBasis', 'cityBasis', 'notes', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && isStr(data.id, 128) && data.id == docId
+        && isStr(data.policyId, 128)
+        && isStr(data.insurer, 160)
+        && isOptStr(data, 'plan', 200)
+        && (!('sourceKind' in data) || data.sourceKind in ['personal', 'published_sample'])
+        && (!('addedVia' in data) || data.addedVia in ['typed', 'forwarded_email', 'pdf_upload', 'reference_table'])
+        && isOptStr(data, 'sourceDate', 32)
+        && isOptStr(data, 'sourceLabel', 200)
+        && isOptStr(data, 'validUntil', 32)
+        && data.premium is number && data.premium >= 0 && data.premium <= 100000000
+        && data.coverAmount is number && data.coverAmount >= 0 && data.coverAmount <= 10000000000
+        && isOptStr(data, 'roomRentLimit', 160)
+        && isOptStr(data, 'copay', 160)
+        && isOptStr(data, 'waitingPeriod', 160)
+        && isOptList(data, 'addOns', 30)
+        && isOptStr(data, 'ageBasis', 120)
+        && isOptStr(data, 'cityBasis', 120)
+        && isOptStr(data, 'notes', 500)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, userId, docId) {
+      return data.keys().hasAll(['ownerId', 'id', 'timestamp', 'action', 'target', 'category', 'createdAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'timestamp', 'who', 'role', 'action', 'target',
+          'oldValue', 'newValue', 'category', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && isStr(data.id, 128) && data.id == docId
+        && isStr(data.timestamp, 80)
+        && isOptStr(data, 'who', 120)
+        && (!('role' in data) || data.role in ['owner', 'family', 'helper'])
+        && isStr(data.action, 240)
+        && isStr(data.target, 240)
+        && isOptStr(data, 'oldValue', 500)
+        && isOptStr(data, 'newValue', 500)
+        && data.category in ['view', 'edit', 'confirm', 'share', 'security', 'mailbox', 'export']
+        && data.createdAt is timestamp;
+    }
+
+    // ---- Owner-Scoped Collections (Strict PII Isolation) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId)
+        && isValidWorkspace(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId)
+        && isValidWorkspace(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /mailboxes/{mailboxId} {
+        allow get: if isValidId(userId) && isValidId(mailboxId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(mailboxId) && isOwner(userId)
+          && isValidMailbox(incoming(), userId, mailboxId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(mailboxId) && isOwner(userId)
+          && isValidMailbox(incoming(), userId, mailboxId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(mailboxId) && isOwner(userId);
+      }
+
+      match /policies/{policyId} {
+        allow get: if isValidId(userId) && isValidId(policyId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(policyId) && isOwner(userId)
+          && isValidPolicy(incoming(), userId, policyId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(policyId) && isOwner(userId)
+          && isValidPolicy(incoming(), userId, policyId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(policyId) && isOwner(userId);
+      }
+
+      match /reviewItems/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(itemId) && isOwner(userId)
+          && isValidReviewItem(incoming(), userId, itemId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(itemId) && isOwner(userId)
+          && isValidReviewItem(incoming(), userId, itemId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+      }
+
+      match /members/{memberId} {
+        allow get: if isValidId(userId) && isValidId(memberId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(memberId) && isOwner(userId)
+          && isValidMember(incoming(), userId, memberId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(memberId) && isOwner(userId)
+          && isValidMember(incoming(), userId, memberId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(memberId) && isOwner(userId);
+      }
+
+      match /vehicles/{vehicleId} {
+        allow get: if isValidId(userId) && isValidId(vehicleId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(vehicleId) && isOwner(userId)
+          && isValidVehicle(incoming(), userId, vehicleId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(vehicleId) && isOwner(userId)
+          && isValidVehicle(incoming(), userId, vehicleId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(vehicleId) && isOwner(userId);
+      }
+
+      match /quotes/{quoteId} {
+        allow get: if isValidId(userId) && isValidId(quoteId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(quoteId) && isOwner(userId)
+          && isValidQuote(incoming(), userId, quoteId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(quoteId) && isOwner(userId)
+          && isValidQuote(incoming(), userId, quoteId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(quoteId) && isOwner(userId);
+      }
+
+      match /auditLogs/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(entryId) && isOwner(userId)
+          && isValidAuditLog(incoming(), userId, entryId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+      }
+    }
+  }
+}

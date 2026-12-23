@@ -1,0 +1,172 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "User preferences, cover targets, and rule resolutions isolated per owner UID. Never stores OAuth access tokens.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "family", "helper"] },
+        "language": { "type": "string", "enum": ["en", "hi"] },
+        "largeText": { "type": "boolean" },
+        "lockScreenPrivacy": { "type": "boolean" },
+        "includeEstimatesInTotal": { "type": "boolean" },
+        "healthCoverTarget": { "type": "number" },
+        "lifeCoverTarget": { "type": "number" },
+        "ruleResolutions": { "type": "object" },
+        "demoSeeded": { "type": "boolean" },
+        "demoSeededAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "language", "largeText", "lockScreenPrivacy", "includeEstimatesInTotal", "healthCoverTarget", "lifeCoverTarget", "createdAt", "updatedAt"]
+    },
+    "Mailbox": {
+      "title": "Mailbox",
+      "description": "Connected Gmail account metadata (no OAuth tokens stored).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "address": { "type": "string", "maxLength": 254 },
+        "label": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["connected", "disconnected", "scanning"] },
+        "lastScan": { "type": "string", "maxLength": 80 },
+        "periodStart": { "type": "string", "maxLength": 40 },
+        "periodEnd": { "type": "string", "maxLength": 40 },
+        "emailsScanned": { "type": "number" },
+        "insuranceEmailsFound": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "address", "status", "emailsScanned", "insuranceEmailsFound", "updatedAt"]
+    },
+    "Policy": {
+      "title": "Policy",
+      "description": "Insurance policy record owned by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "insurer": { "type": "string", "maxLength": 160 },
+        "plan": { "type": "string", "maxLength": 200 },
+        "policyNumber": { "type": "string", "maxLength": 120 },
+        "type": { "type": "string", "enum": ["motor", "health", "life", "accident", "home"] },
+        "holderName": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["due_soon", "active", "looks_lapsed", "to_confirm", "no_renewal_needed", "cancelled"] },
+        "premium": { "type": "number" },
+        "coverAmount": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "insurer", "policyNumber", "type", "status", "premium", "coverAmount", "dueDate", "updatedAt"]
+    },
+    "ReviewItem": {
+      "title": "ReviewItem",
+      "description": "Email extraction awaiting human review, rejection, or logged as untrusted.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 240 },
+        "insurer": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "rejected", "ignored_logged"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "title", "insurer", "status", "updatedAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Household member profile.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "relationship": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "name", "relationship", "updatedAt"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Family or company vehicle tracked for motor insurance rules.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "registration": { "type": "string", "maxLength": 40 },
+        "ownerType": { "type": "string", "enum": ["individual", "company"] },
+        "sold": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "name", "registration", "ownerType", "sold", "updatedAt"]
+    },
+    "Quote": {
+      "title": "Quote",
+      "description": "User-added comparison quote or published reference sample.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "policyId": { "type": "string", "maxLength": 128 },
+        "insurer": { "type": "string", "maxLength": 160 },
+        "premium": { "type": "number" },
+        "coverAmount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "policyId", "insurer", "premium", "coverAmount", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable owner-scoped audit trail entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "timestamp": { "type": "string", "maxLength": 80 },
+        "action": { "type": "string", "maxLength": 240 },
+        "target": { "type": "string", "maxLength": 240 },
+        "category": { "type": "string", "enum": ["view", "edit", "confirm", "share", "security", "mailbox", "export"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "timestamp", "action", "target", "category", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Owner-only workspace preferences and targets."
+    },
+    "/users/{userId}/mailboxes/{mailboxId}": {
+      "schema": { "$ref": "#/entities/Mailbox" },
+      "description": "Owner-only connected mailbox metadata (no OAuth tokens)."
+    },
+    "/users/{userId}/policies/{policyId}": {
+      "schema": { "$ref": "#/entities/Policy" },
+      "description": "Owner-only insurance policies."
+    },
+    "/users/{userId}/reviewItems/{itemId}": {
+      "schema": { "$ref": "#/entities/ReviewItem" },
+      "description": "Owner-only review queue extractions."
+    },
+    "/users/{userId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Owner-only household members."
+    },
+    "/users/{userId}/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/Vehicle" },
+      "description": "Owner-only vehicles."
+    },
+    "/users/{userId}/quotes/{quoteId}": {
+      "schema": { "$ref": "#/entities/Quote" },
+      "description": "Owner-only comparison quotes."
+    },
+    "/users/{userId}/auditLogs/{entryId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Owner-only immutable audit log entries."
+    }
+  }
+}
