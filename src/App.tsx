@@ -43,6 +43,7 @@ import {
   googleSignIn,
   initAuth,
   logout,
+  requestWorkspaceAccess,
   revokeMailboxToken,
 } from './services/googleAuth';
 import {
@@ -316,14 +317,15 @@ export default function App() {
     }
     setIsReconnectingGoogle(true);
     try {
-      const res = await googleSignIn(forceSelect);
+      const res = await requestWorkspaceAccess(forceSelect);
+      setUser(res.user);
       setToken(res.accessToken);
       setGmailError(null);
       return res.accessToken;
     } catch (err: any) {
       const msg = err?.message || 'Google authorization was cancelled or blocked. Please allow pop-ups and try again.';
       setGmailError(msg);
-      showToast('Google reconnection cancelled.');
+      showToast('Google authorization cancelled.');
       return null;
     } finally {
       setIsReconnectingGoogle(false);
@@ -403,73 +405,14 @@ export default function App() {
         }
       }
 
-      // Verify exact Gmail address & ensure live mailbox exists, then auto-fetch emails immediately
-      const profile = await fetchGmailProfile(result.accessToken);
-      const email = profile.emailAddress;
-      const liveMbId = `mb_${email.toLowerCase()}`;
-      const existingLiveMb = workspace.mailboxes.find(
-        (m) => m.address.toLowerCase() === email.toLowerCase()
-      );
-      if (!existingLiveMb) {
-        const newMailbox: Mailbox = {
-          id: liveMbId,
-          address: email,
-          label: 'Primary Gmail',
-          status: 'connected',
-          lastScan: 'Scanning now...',
-          periodStart: 'Dec 2021',
-          periodEnd: 'Dec 2026',
-          emailsScanned: 0,
-          insuranceEmailsFound: 0,
-          categoryCounts: {},
-          scopes: ['gmail.readonly'],
-        };
-        workspace.mailboxes = [newMailbox, ...workspace.mailboxes];
-        await saveMailbox(result.user.uid, newMailbox);
-      }
       setPendingScanAddress(null);
-
-      // Reconcile any existing PolicyDesk Google Calendar events silently on login
-      try {
-        const calEvents = await listPolicyDeskCalendarEvents(result.accessToken);
-        if (calEvents.length > 0) {
-          const updatedPolicies: Policy[] = [];
-          workspace.policies = workspace.policies.map((p) => {
-            const match = calEvents.find((ev) => ev.policyId === p.id);
-            if (match && (p.calendarEventId !== match.id || p.calendarEventLink !== match.htmlLink)) {
-              const nextP = { ...p, calendarEventId: match.id, calendarEventLink: match.htmlLink };
-              updatedPolicies.push(nextP);
-              return nextP;
-            }
-            return p;
-          });
-          if (updatedPolicies.length > 0) {
-            await commitPoliciesAndAuditBatch(
-              result.user.uid,
-              updatedPolicies,
-              makeAudit(
-                workspace,
-                `Reconciled ${updatedPolicies.length} Calendar link${updatedPolicies.length === 1 ? '' : 's'}`,
-                'Primary Calendar',
-                'edit'
-              )
-            );
-          }
-        }
-      } catch {
-        // Calendar scope may not yet be granted on older tokens; handle gracefully on explicit sync
-      }
-
       setState(workspace);
       setNeedsAuth(false);
       setIsLoadingWorkspace(false);
-
-      // Auto-fetch emails in background right after login so the user doesn't have to click manually
-      const targetMbId = existingLiveMb ? existingLiveMb.id : liveMbId;
-      void executeLiveScan(result.user, workspace, targetMbId, result.accessToken);
+      showToast('Signed in! Click "Connect Gmail" anytime to sync your inbox or Calendar.');
     } catch (err: any) {
       if (err instanceof GmailAuthError || err?.status === 401) {
-        setAuthNotice('Your Gmail session expired. Please sign in again.');
+        setAuthNotice('Your Google session expired. Please sign in again.');
       } else {
         setAuthNotice(
           err?.message ||
@@ -1728,8 +1671,10 @@ export default function App() {
           <button
             onClick={async () => {
               const liveMb = state.mailboxes.find((m) => !isDemoMailbox(m.id));
-              if (liveMb) {
+              if (liveMb && token) {
                 await runLiveGmailScan(liveMb.id);
+              } else if (!token) {
+                await handleConnectAnotherMailbox();
               } else {
                 const target = state.mailboxes[0];
                 if (target) await runDemoMailboxSync(target.id);
@@ -1747,7 +1692,7 @@ export default function App() {
               ? 'Syncing...'
               : token
               ? 'Sync Gmail now'
-              : 'Sync Gmail'}
+              : 'Connect Gmail'}
           </button>
         </div>
 

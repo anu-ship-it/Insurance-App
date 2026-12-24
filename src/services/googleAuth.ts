@@ -24,7 +24,15 @@ let isSigningIn = false;
 let cachedAccessToken: string | null = null;
 const tokenByEmail = new Map<string, string>();
 
-function buildProvider(forceSelectAccount: boolean): GoogleAuthProvider {
+function buildBasicProvider(forceSelectAccount: boolean): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  if (forceSelectAccount) {
+    provider.setCustomParameters({ prompt: 'select_account' });
+  }
+  return provider;
+}
+
+function buildWorkspaceProvider(forceSelectAccount: boolean): GoogleAuthProvider {
   const provider = new GoogleAuthProvider();
   for (const scope of WORKSPACE_SCOPES) {
     provider.addScope(scope);
@@ -42,7 +50,7 @@ export const initAuth = (
   return onAuthStateChanged(auth, (user: User | null) => {
     if (user) {
       // Keep the user signed in across refreshes so Firestore data loads immediately without re-prompting!
-      // If cachedAccessToken is null (after reload), Gmail/Calendar actions simply prompt a quick re-auth on click.
+      // cachedAccessToken only holds a scoped Gmail/Calendar token after the user explicitly connects Gmail/Calendar.
       onUserSignedIn(user, cachedAccessToken);
     } else if (!isSigningIn) {
       cachedAccessToken = null;
@@ -52,16 +60,33 @@ export const initAuth = (
   });
 };
 
+// Basic Google Sign-In ONLY (email + profile, zero Gmail/Calendar scopes).
+// Prevents Google's "unverified app" warning screen on initial account creation and sign-in.
 export const googleSignIn = async (
+  forceSelectAccount = false
+): Promise<{ user: User; accessToken: string | null }> => {
+  isSigningIn = true;
+  try {
+    const provider = buildBasicProvider(forceSelectAccount);
+    const result = await signInWithPopup(auth, provider);
+    return { user: result.user, accessToken: null };
+  } finally {
+    isSigningIn = false;
+  }
+};
+
+// On-demand Google Workspace authorization (gmail.readonly + calendar.events.owned).
+// Called ONLY when the user explicitly clicks Connect/Sync Gmail or Google Calendar.
+export const requestWorkspaceAccess = async (
   forceSelectAccount = false
 ): Promise<{ user: User; accessToken: string }> => {
   isSigningIn = true;
   try {
-    const provider = buildProvider(forceSelectAccount);
+    const provider = buildWorkspaceProvider(forceSelectAccount);
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
-      throw new Error('Failed to get Google access token from sign-in.');
+      throw new Error('Failed to get Google access token for Gmail/Calendar.');
     }
     cachedAccessToken = credential.accessToken;
     if (result.user.email) {

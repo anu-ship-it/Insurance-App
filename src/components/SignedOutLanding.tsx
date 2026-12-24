@@ -538,23 +538,23 @@ export const SignedOutLanding: React.FC<SignedOutLandingProps> = ({
               {/* Quiet permission summary */}
               <div className="pt-4 border-t border-[#E4E7EC] space-y-2.5 text-xs text-[#475467]">
                 <div className="flex items-start gap-2.5">
+                  <Lock className="w-3.5 h-3.5 text-[#1B4D6E] shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-[#101828]">Basic Google sign-in first</strong> — creates your private workspace with your name and email only.
+                  </span>
+                </div>
+                <div className="flex items-start gap-2.5">
                   <Mail className="w-3.5 h-3.5 text-[#1B4D6E] shrink-0 mt-0.5" />
                   <span>
-                    <strong className="text-[#101828]">Read-only Gmail</strong>{' '}
-                    (<code className="font-mono text-[11px]">gmail.readonly</code>) — never sends, edits, or deletes email.
+                    <strong className="text-[#101828]">Optional read-only Gmail</strong>{' '}
+                    (<code className="font-mono text-[11px]">gmail.readonly</code>) — only requested when you click Connect Gmail inside the app.
                   </span>
                 </div>
                 <div className="flex items-start gap-2.5">
                   <Bell className="w-3.5 h-3.5 text-[#1B4D6E] shrink-0 mt-0.5" />
                   <span>
-                    <strong className="text-[#101828]">Google Calendar</strong>{' '}
-                    (<code className="font-mono text-[11px]">calendar.events.owned</code>) — renewal events only after you confirm.
-                  </span>
-                </div>
-                <div className="flex items-start gap-2.5">
-                  <Lock className="w-3.5 h-3.5 text-[#1B4D6E] shrink-0 mt-0.5" />
-                  <span>
-                    <strong className="text-[#101828]">Private database</strong> — policies persist across reloads; OAuth tokens stay in memory only.
+                    <strong className="text-[#101828]">Optional Google Calendar</strong>{' '}
+                    (<code className="font-mono text-[11px]">calendar.events.owned</code>) — renewal events added only after you confirm.
                   </span>
                 </div>
               </div>
